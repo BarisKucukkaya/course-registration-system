@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+local.settings.json
+*.env
+.env
+.azure/
+*.zip
+deploy-settings.json
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.m4v

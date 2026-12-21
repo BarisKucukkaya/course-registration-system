@@ -1,0 +1,716 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "functionBaseUrl": {
+      "type": "String"
+    },
+    "functionKey": {
+      "type": "SecureString"
+    }
+  },
+  "triggers": {
+    "manual": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "schema": {
+          "type": "array"
+        }
+      }
+    }
+  },
+  "actions": {
+    "CheckSubscriptionValidation": {
+      "type": "If",
+      "expression": {
+        "and": [
+          {
+            "equals": [
+              "@triggerBody()?[0]?['eventType']",
+              "Microsoft.EventGrid.SubscriptionValidationEvent"
+            ]
+          }
+        ]
+      },
+      "actions": {
+        "ValidationHandshake": {
+          "type": "Response",
+          "kind": "Http",
+          "inputs": {
+            "statusCode": 200,
+            "headers": {
+              "Content-Type": "application/json"
+            },
+            "body": {
+              "validationResponse": "@triggerBody()?[0]?['data']?['validationCode']"
+            }
+          },
+          "runAfter": {}
+        },
+        "EndHandshake": {
+          "type": "Terminate",
+          "inputs": {
+            "runStatus": "Succeeded"
+          },
+          "runAfter": {
+            "ValidationHandshake": [
+              "Succeeded"
+            ]
+          }
+        }
+      },
+      "else": {
+        "actions": {
+          "AcknowledgeEvent": {
+            "type": "Response",
+            "kind": "Http",
+            "inputs": {
+              "statusCode": 200,
+              "headers": {
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "status": "accepted"
+              }
+            },
+            "runAfter": {}
+          }
+        }
+      },
+      "runAfter": {}
+    },
+    "MainProcessing": {
+      "type": "Scope",
+      "runAfter": {
+        "CheckSubscriptionValidation": [
+          "Succeeded"
+        ]
+      },
+      "actions": {
+        "ValidateRequest": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('functionBaseUrl')}/api/validate_request",
+            "headers": {
+              "Content-Type": "application/json",
+              "x-functions-key": "@parameters('functionKey')"
+            },
+            "body": {
+              "subject": "@triggerBody()?[0]?['subject']"
+            },
+            "retryPolicy": {
+              "type": "exponential",
+              "count": 4,
+              "interval": "PT5S",
+              "minimumInterval": "PT5S",
+              "maximumInterval": "PT1M"
+            }
+          },
+          "limit": {
+            "timeout": "PT2M"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs"
+              ]
+            }
+          },
+          "runAfter": {}
+        },
+        "IsRequestValid": {
+          "type": "If",
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@body('ValidateRequest')?['outcome']",
+                  "INVALID"
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "EndInvalidRequest": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Succeeded"
+              },
+              "runAfter": {}
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "ValidateRequest": [
+              "Succeeded"
+            ]
+          }
+        },
+        "IsDuplicate": {
+          "type": "If",
+          "expression": {
+            "or": [
+              {
+                "equals": [
+                  "@body('ValidateRequest')?['outcome']",
+                  "DUPLICATE_COMPLETED"
+                ]
+              },
+              {
+                "equals": [
+                  "@body('ValidateRequest')?['outcome']",
+                  "DUPLICATE_IN_PROGRESS"
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "EndDuplicateRequest": {
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Succeeded"
+              },
+              "runAfter": {}
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "runAfter": {
+            "IsRequestValid": [
+              "Succeeded"
+            ]
+          }
+        },
+        "CheckStudent": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('functionBaseUrl')}/api/check_student",
+            "headers": {
+              "Content-Type": "application/json",
+              "x-functions-key": "@parameters('functionKey')"
+            },
+            "body": {
+              "registrationId": "@body('ValidateRequest')?['registrationId']",
+              "studentId": "@body('ValidateRequest')?['studentId']"
+            },
+            "retryPolicy": {
+              "type": "exponential",
+              "count": 4,
+              "interval": "PT5S",
+              "minimumInterval": "PT5S",
+              "maximumInterval": "PT1M"
+            }
+          },
+          "limit": {
+            "timeout": "PT2M"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs"
+              ]
+            }
+          },
+          "runAfter": {
+            "IsDuplicate": [
+              "Succeeded"
+            ]
+          }
+        },
+        "GetAcademicHistory": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('functionBaseUrl')}/api/get_academic_history",
+            "headers": {
+              "Content-Type": "application/json",
+              "x-functions-key": "@parameters('functionKey')"
+            },
+            "body": {
+              "registrationId": "@body('ValidateRequest')?['registrationId']",
+              "studentId": "@body('ValidateRequest')?['studentId']"
+            },
+            "retryPolicy": {
+              "type": "exponential",
+              "count": 4,
+              "interval": "PT5S",
+              "minimumInterval": "PT5S",
+              "maximumInterval": "PT1M"
+            }
+          },
+          "limit": {
+            "timeout": "PT2M"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs"
+              ]
+            }
+          },
+          "runAfter": {
+            "IsDuplicate": [
+              "Succeeded"
+            ]
+          }
+        },
+        "GetCurrentEnrollments": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('functionBaseUrl')}/api/get_current_enrollments",
+            "headers": {
+              "Content-Type": "application/json",
+              "x-functions-key": "@parameters('functionKey')"
+            },
+            "body": {
+              "registrationId": "@body('ValidateRequest')?['registrationId']",
+              "studentId": "@body('ValidateRequest')?['studentId']",
+              "semester": "@body('ValidateRequest')?['semester']"
+            },
+            "retryPolicy": {
+              "type": "exponential",
+              "count": 4,
+              "interval": "PT5S",
+              "minimumInterval": "PT5S",
+              "maximumInterval": "PT1M"
+            }
+          },
+          "limit": {
+            "timeout": "PT2M"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs"
+              ]
+            }
+          },
+          "runAfter": {
+            "IsDuplicate": [
+              "Succeeded"
+            ]
+          }
+        },
+        "EvaluateCourses": {
+          "type": "Foreach",
+          "foreach": "@if(equals(body('CheckStudent')?['eligible'], true), body('ValidateRequest')?['items'], json('[]'))",
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 10
+            }
+          },
+          "runAfter": {
+            "CheckStudent": [
+              "Succeeded"
+            ],
+            "GetAcademicHistory": [
+              "Succeeded"
+            ],
+            "GetCurrentEnrollments": [
+              "Succeeded"
+            ]
+          },
+          "actions": {
+            "EvaluateCourse": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@{parameters('functionBaseUrl')}/api/evaluate_course",
+                "headers": {
+                  "Content-Type": "application/json",
+                  "x-functions-key": "@parameters('functionKey')"
+                },
+                "body": {
+                  "registrationId": "@body('ValidateRequest')?['registrationId']",
+                  "itemNo": "@items('EvaluateCourses')?['itemNo']",
+                  "studentId": "@body('ValidateRequest')?['studentId']",
+                  "semester": "@body('ValidateRequest')?['semester']",
+                  "courseId": "@items('EvaluateCourses')?['courseId']",
+                  "sectionId": "@items('EvaluateCourses')?['sectionId']",
+                  "passedCourses": "@body('GetAcademicHistory')?['passedCourses']",
+                  "enrollments": "@body('GetCurrentEnrollments')?['enrollments']"
+                },
+                "retryPolicy": {
+                  "type": "exponential",
+                  "count": 4,
+                  "interval": "PT5S",
+                  "minimumInterval": "PT5S",
+                  "maximumInterval": "PT1M"
+                }
+              },
+              "limit": {
+                "timeout": "PT2M"
+              },
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs"
+                  ]
+                }
+              },
+              "runAfter": {}
+            }
+          }
+        },
+        "ResolveSelection": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('functionBaseUrl')}/api/resolve_selection",
+            "headers": {
+              "Content-Type": "application/json",
+              "x-functions-key": "@parameters('functionKey')"
+            },
+            "body": {
+              "registrationId": "@body('ValidateRequest')?['registrationId']",
+              "studentId": "@body('ValidateRequest')?['studentId']",
+              "semester": "@body('ValidateRequest')?['semester']"
+            },
+            "retryPolicy": {
+              "type": "exponential",
+              "count": 4,
+              "interval": "PT5S",
+              "minimumInterval": "PT5S",
+              "maximumInterval": "PT1M"
+            }
+          },
+          "limit": {
+            "timeout": "PT2M"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs"
+              ]
+            }
+          },
+          "runAfter": {
+            "EvaluateCourses": [
+              "Succeeded"
+            ]
+          }
+        },
+        "CommitCourses": {
+          "type": "Foreach",
+          "foreach": "@body('ResolveSelection')?['candidates']",
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "runAfter": {
+            "ResolveSelection": [
+              "Succeeded"
+            ]
+          },
+          "actions": {
+            "CommitCourse": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@{parameters('functionBaseUrl')}/api/commit_enrollment",
+                "headers": {
+                  "Content-Type": "application/json",
+                  "x-functions-key": "@parameters('functionKey')"
+                },
+                "body": {
+                  "registrationId": "@body('ValidateRequest')?['registrationId']",
+                  "itemNo": "@items('CommitCourses')?['itemNo']",
+                  "studentId": "@body('ValidateRequest')?['studentId']",
+                  "semester": "@body('ValidateRequest')?['semester']"
+                },
+                "retryPolicy": {
+                  "type": "exponential",
+                  "count": 4,
+                  "interval": "PT5S",
+                  "minimumInterval": "PT5S",
+                  "maximumInterval": "PT1M"
+                }
+              },
+              "limit": {
+                "timeout": "PT2M"
+              },
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs"
+                  ]
+                }
+              },
+              "runAfter": {}
+            }
+          }
+        },
+        "IsStudentEligible": {
+          "type": "If",
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@body('CheckStudent')?['eligible']",
+                  true
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "CommitCourses": [
+              "Succeeded"
+            ]
+          },
+          "actions": {
+            "FinalizeRequest": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@{parameters('functionBaseUrl')}/api/finalize_request",
+                "headers": {
+                  "Content-Type": "application/json",
+                  "x-functions-key": "@parameters('functionKey')"
+                },
+                "body": {
+                  "registrationId": "@body('ValidateRequest')?['registrationId']"
+                },
+                "retryPolicy": {
+                  "type": "exponential",
+                  "count": 4,
+                  "interval": "PT5S",
+                  "minimumInterval": "PT5S",
+                  "maximumInterval": "PT1M"
+                }
+              },
+              "limit": {
+                "timeout": "PT2M"
+              },
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs"
+                  ]
+                }
+              },
+              "runAfter": {}
+            }
+          },
+          "else": {
+            "actions": {
+              "FinalizeRejectedRequest": {
+                "type": "Http",
+                "inputs": {
+                  "method": "POST",
+                  "uri": "@{parameters('functionBaseUrl')}/api/finalize_request",
+                  "headers": {
+                    "Content-Type": "application/json",
+                    "x-functions-key": "@parameters('functionKey')"
+                  },
+                  "body": {
+                    "registrationId": "@body('ValidateRequest')?['registrationId']",
+                    "rejectionCode": "@body('CheckStudent')?['rejectionCode']"
+                  },
+                  "retryPolicy": {
+                    "type": "exponential",
+                    "count": 4,
+                    "interval": "PT5S",
+                    "minimumInterval": "PT5S",
+                    "maximumInterval": "PT1M"
+                  }
+                },
+                "limit": {
+                  "timeout": "PT2M"
+                },
+                "runtimeConfiguration": {
+                  "secureData": {
+                    "properties": [
+                      "inputs"
+                    ]
+                  }
+                },
+                "runAfter": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "HandleFailure": {
+      "type": "Scope",
+      "runAfter": {
+        "MainProcessing": [
+          "Failed",
+          "TimedOut"
+        ]
+      },
+      "actions": {
+        "FindFailedStep": {
+          "type": "Query",
+          "inputs": {
+            "from": "@result('MainProcessing')",
+            "where": "@or(equals(item()?['status'], 'Failed'), equals(item()?['status'], 'TimedOut'))"
+          },
+          "runAfter": {}
+        },
+        "RecordFailure": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('functionBaseUrl')}/api/record_failure",
+            "headers": {
+              "Content-Type": "application/json",
+              "x-functions-key": "@parameters('functionKey')"
+            },
+            "body": {
+              "registrationId": "@coalesce(body('ValidateRequest')?['registrationId'], 'UNKNOWN')",
+              "step": "@coalesce(first(body('FindFailedStep'))?['name'], 'unknown')",
+              "scope": "MAIN"
+            },
+            "retryPolicy": {
+              "type": "exponential",
+              "count": 4,
+              "interval": "PT5S",
+              "minimumInterval": "PT5S",
+              "maximumInterval": "PT1M"
+            }
+          },
+          "limit": {
+            "timeout": "PT2M"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs"
+              ]
+            }
+          },
+          "runAfter": {
+            "FindFailedStep": [
+              "Succeeded"
+            ]
+          }
+        }
+      }
+    },
+    "FailRun": {
+      "type": "Terminate",
+      "inputs": {
+        "runStatus": "Failed",
+        "runError": {
+          "code": "RegistrationFailed",
+          "message": "@{coalesce(first(body('FindFailedStep'))?['name'], 'unknown')} failed after retries"
+        }
+      },
+      "runAfter": {
+        "HandleFailure": [
+          "Succeeded",
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    },
+    "NotificationScope": {
+      "type": "Scope",
+      "runAfter": {
+        "MainProcessing": [
+          "Succeeded"
+        ]
+      },
+      "actions": {
+        "NotifyStudent": {
+          "type": "Http",
+          "inputs": {
+            "method": "POST",
+            "uri": "@{parameters('functionBaseUrl')}/api/send_notification",
+            "headers": {
+              "Content-Type": "application/json",
+              "x-functions-key": "@parameters('functionKey')"
+            },
+            "body": {
+              "registrationId": "@body('ValidateRequest')?['registrationId']"
+            },
+            "retryPolicy": {
+              "type": "exponential",
+              "count": 4,
+              "interval": "PT5S",
+              "minimumInterval": "PT5S",
+              "maximumInterval": "PT1M"
+            }
+          },
+          "limit": {
+            "timeout": "PT2M"
+          },
+          "runtimeConfiguration": {
+            "secureData": {
+              "properties": [
+                "inputs"
+              ]
+            }
+          },
+          "runAfter": {}
+        }
+      }
+    },
+    "HandleNotificationFailure": {
+      "type": "Http",
+      "inputs": {
+        "method": "POST",
+        "uri": "@{parameters('functionBaseUrl')}/api/record_failure",
+        "headers": {
+          "Content-Type": "application/json",
+          "x-functions-key": "@parameters('functionKey')"
+        },
+        "body": {
+          "registrationId": "@body('ValidateRequest')?['registrationId']",
+          "step": "NotifyStudent",
+          "scope": "NOTIFICATION"
+        },
+        "retryPolicy": {
+          "type": "exponential",
+          "count": 4,
+          "interval": "PT5S",
+          "minimumInterval": "PT5S",
+          "maximumInterval": "PT1M"
+        }
+      },
+      "limit": {
+        "timeout": "PT2M"
+      },
+      "runtimeConfiguration": {
+        "secureData": {
+          "properties": [
+            "inputs"
+          ]
+        }
+      },
+      "runAfter": {
+        "NotificationScope": [
+          "Failed",
+          "TimedOut"
+        ]
+      }
+    },
+    "Done": {
+      "type": "Terminate",
+      "inputs": {
+        "runStatus": "Succeeded"
+      },
+      "runAfter": {
+        "NotificationScope": [
+          "Succeeded",
+          "Failed",
+          "TimedOut"
+        ],
+        "HandleNotificationFailure": [
+          "Succeeded",
+          "Skipped"
+        ]
+      }
+    }
+  },
+  "outputs": {}
+}

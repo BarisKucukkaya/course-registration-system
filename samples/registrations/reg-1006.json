@@ -1,0 +1,23 @@
+{
+  "registrationId": "REG-1006",
+  "studentId": "S1005",
+  "semester": "2026-FALL",
+  "courses": [
+    {
+      "courseId": "CENG102",
+      "sectionId": "A"
+    },
+    {
+      "courseId": "MATH102",
+      "sectionId": "A"
+    },
+    {
+      "courseId": "ENGL101",
+      "sectionId": "A"
+    },
+    {
+      "courseId": "CENG399",
+      "sectionId": "A"
+    }
+  ]
+}

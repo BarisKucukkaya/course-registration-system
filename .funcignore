@@ -1,0 +1,14 @@
+.git
+.github
+tests
+docs
+samples
+scripts
+infra
+workflows
+db
+*.md
+requirements-dev.txt
+local.settings.json
+.venv
+__pycache__
