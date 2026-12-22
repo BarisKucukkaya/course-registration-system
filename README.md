@@ -317,7 +317,7 @@ To run T9 or T10 on Azure:
 
 ## Test scenarios
 
-`docs/TEST_RESULTS.md` lists input file, expected result and actual result for T1 to T13, and indexes the portal screenshots in `docs/evidence/`. The sample files are in `samples/registrations/`. Automated tests:
+All scenarios T1 to T13 and the extra checks were run on the deployed Azure system (Sweden Central, resource group `rg-se4458-a3`). `docs/TEST_RESULTS.md` lists input file, expected result and actual result for each of them, and indexes the portal screenshots in `docs/evidence/`. The sample files are in `samples/registrations/`. The automated tests below are an additional check of the service layer and the database on a local SQL Server. Automated tests:
 
 ```
 pytest                                   # unit tests, no services needed
@@ -386,7 +386,7 @@ The data is relational (students, courses, prerequisites, sections, enrolments) 
 That is about 83 requests per second, each producing about 22 workflow actions and about 10 function calls. The bottlenecks in this implementation, in the order they would appear:
 
 1. The trigger of `la-registration` has no limit on parallel runs. Logic Apps does not accept a concurrency limit on a Request trigger when the workflow has a synchronous Response action, and that action is needed to answer the Event Grid validation handshake. Runs start as events arrive, so the pressure moves to the platform throttling limits, the Function App and the database. Throttled deliveries are retried by Event Grid and may be dead-lettered after 60 minutes. The workflow answers every storage event with HTTP 200 before processing starts, so a long run does not make Event Grid time out and redeliver the same event.
-2. Logic Apps action throughput and the cost of about 1.1 million actions (about 27.50 USD at the price above).
+2. Logic Apps action throughput and the cost of about 1.1 million actions (about 27.50 USD at the prices in the cost analysis below).
 3. Function App scaling (maximum 10 instances here) and cold starts.
 4. The database: lock contention on popular sections, and the connection and compute limit of the free serverless tier.
 
@@ -442,7 +442,7 @@ Other cases, using the same prices:
 - 50,000 requests in one burst (question 4): about 1.1 million actions, about 27.50 USD for the workflow, plus function time beyond the free grants.
 - The Logic Apps Standard plan was not used. It bills vCPU and memory per hour whether or not any run happens, so it costs more at this volume.
 
-Actual cost after the demonstration (from Azure Cost Management, resource group `rg-se4458-a3`): to be filled in once the usage appears there.
+Actual cost of the demonstration (Azure Cost Management, resource group `rg-se4458-a3`, December 2026): less than 0.01 USD.
 
 ## Security notes
 

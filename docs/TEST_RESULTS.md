@@ -1,6 +1,6 @@
 # Test scenarios and results
 
-The column "Actual result, local SQL run" comes from `python tests/e2e/run_scenarios.py` against a local SQL Server 2022 container (16 of 16 checks passed). It exercises the service layer and the database in the same order as the workflow, with retries and the failure handler imitated by the script. The Azure column is filled from the deployed workflows.
+The column "Actual result, Azure run" comes from the deployed workflows. The column "Actual result, local SQL run" is an additional check from `python tests/e2e/run_scenarios.py` against a local SQL Server 2022 container (16 of 16 checks passed). It exercises the service layer and the database in the same order as the workflow, with retries and the failure handler imitated by the script.
 
 Run order: reset the database (`python scripts/init_db.py --reset --fault-table`), upload the files in this order: reg-1001, reg-1003, reg-invalid, reg-1004, reg-1002, reg-1006, reg-1009, reg-1007, reg-1008, reg-1005, reg-1010, reg-1011, then the duplicates (reg-1001 again and reg-1001-different-content). reg-1006 must come before reg-1007, because REG-1007 takes the only CENG399 seat that REG-1006 asks for, then read the results from `registration_requests`, `registration_items` and the workflow run history. Fault injection is switched on only for T9 and T10.
 
@@ -117,6 +117,7 @@ Portal screenshots taken from the deployed system are in `docs/evidence/`.
 | `20-storage-containers.jpg` to `24-notification-failed-notice-reg1011.jpg` | Containers, report blobs, notification blobs and a failure notice |
 | `25-event-grid-subscription-overview.jpg`, `26-event-grid-subscription-filters.jpg` | Event Grid subscription and its filters |
 | `27-sql-tables-and-row-counts-1.jpg`, `28-sql-tables-and-row-counts-2.jpg` | Database tables and row counts |
+| `29-sql-rejection-codes.jpg` | Rejected items in `registration_items` with their codes: `PREREQUISITE_NOT_MET` (T4), `CAPACITY_FULL` (T5), `TIMETABLE_CONFLICT` (T7), `CREDIT_LIMIT_EXCEEDED` (T8) |
 
 ## Automated tests
 
